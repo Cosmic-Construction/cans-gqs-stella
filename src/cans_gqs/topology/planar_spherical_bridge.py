@@ -147,7 +147,8 @@ class PlanarSphericalBridge:
         Compute the reduction ratios as we increase embedding dimension.
 
         The reduction represents how many planar topologies collapse into
-        one when embedded on higher-dimensional surfaces.
+        one on a sphere. A hypersphere collapses nothing more, so 3D_to_4D
+        is always 1.
 
         Args:
             n: Number of circles/nodes
@@ -345,8 +346,8 @@ class TopologyEmbeddingIntegrator:
             return (
                 "The 120-cell is the 4D analogue of the dodecahedron: 120 "
                 "dodecahedral cells arranged on a hypersphere. This provides "
-                "~600 embedding positions with rich symmetry structure, analogous "
-                "to how 4D circle topologies collapse under centrosymmetry."
+                "~600 embedding positions with rich symmetry structure. The "
+                "count of circle topologies is the same there as on a sphere."
             )
         elif polytope == 'tesseract':
             return (
