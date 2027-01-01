@@ -3,10 +3,10 @@
 Dimensional Analysis Tool
 
 Demonstrates the dimensional progression of circle topologies
-from 1D (linear) through 4D (hypersphere) embeddings.
+from 1D (linear) through 4D (hypersphere) embeddings, and where it stops.
 """
 
-from circle_topology import CircleTopology
+from .circle_topology import CircleTopology
 
 
 def print_dimensional_table(max_n=9):
@@ -16,17 +16,17 @@ def print_dimensional_table(max_n=9):
     print("=" * 80)
     print()
     print("Mathematical Insight:")
-    print("  As we increase dimensions, additional symmetries reduce the count")
-    print("  of topologically distinct circle arrangements.")
+    print("  Leaving the line frees the order, and closing the plane into a sphere")
+    print("  frees the root. Further dimensions free nothing, so the count stays.")
     print()
     print("Progression:")
     print("  1D → 2D: Forget ordering (make commutative)")
     print("  2D → 3D: Forget root choice (flip transformations)")
-    print("  3D → 4D: Quotient by centrosymmetry & full rotations")
+    print("  3D → 4D: Nothing more to forget")
     print()
     print("-" * 80)
     print(f"{'N':<3} | {'1D Linear':>10} | {'2D Planar':>10} | {'3D Sphere':>10} | {'4D Hyper':>10} | Reduction")
-    print(f"{'':3} | {'(Catalan)':>10} | {'(Rooted)':>10} | {'(Unrooted)':>10} | {'(Clusters)':>10} | Factor")
+    print(f"{'':3} | {'(Catalan)':>10} | {'(Rooted)':>10} | {'(Unrooted)':>10} | {'(Unrooted)':>10} | Factor")
     print("-" * 80)
     
     topology = CircleTopology()
@@ -70,7 +70,7 @@ def print_dimensional_table(max_n=9):
     print("  1D: A000108 - Catalan numbers")
     print("  2D: A000081 - Rooted trees")
     print("  3D: A000055 - Unrooted (free) trees")
-    print("  4D: Theoretical - Centrosymmetric quotient")
+    print("  4D: A000055 - Unrooted (free) trees again")
     print()
 
 
@@ -112,29 +112,20 @@ def analyze_reduction_pattern():
     
     topology = CircleTopology()
     
-    print(f"{'N':<3} | {'3D/4D Ratio':>12} | {'Pattern'}")
-    print("-" * 40)
+    print(f"{'N':<3} | {'1D/2D':>8} | {'2D/3D':>8} | {'3D/4D':>8}")
+    print("-" * 36)
     
-    for n in range(2, 10):
+    for n in range(2, 13):
+        cat = topology.catalan_number(n)
+        planar = topology.non_intersecting_circles(n)
         sphere = topology.sphere_surface_clusters(n)
         hyper = topology.hypersphere_4d_clusters(n)
-        
-        ratio = sphere / hyper if hyper > 0 else 0
-        
-        # Analyze pattern
-        if ratio < 1.5:
-            pattern = "Minimal reduction"
-        elif ratio < 2.5:
-            pattern = "~2x reduction"
-        elif ratio < 3.5:
-            pattern = "~3x reduction"
-        else:
-            pattern = "Strong reduction"
-        
-        print(f"{n:<3} | {ratio:>12.2f} | {pattern}")
+        print(f"{n:<3} | {cat/planar:>8.2f} | {planar/sphere:>8.2f} | {sphere/hyper:>8.2f}")
     
     print()
-    print("Observation: The reduction factor appears to approach ~2.4x for larger N")
+    print("Observation: Forgetting the order saves a growing share, about a third more")
+    print("with each circle. Forgetting the root saves a steadily growing number, the")
+    print("different places there are to look from. The fourth dimension saves nothing.")
     print()
 
 

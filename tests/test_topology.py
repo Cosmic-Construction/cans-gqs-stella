@@ -5,6 +5,10 @@ Tests circle topology, flip transforms, and the planar-spherical bridge
 that connects topology to polytope neural embeddings.
 """
 
+import importlib
+import re
+from pathlib import Path
+
 import pytest
 import numpy as np
 
@@ -16,6 +20,7 @@ from cans_gqs.topology import (
     TopologyEmbeddingIntegrator,
     EulerCharacteristicAnalyzer,
 )
+from cans_gqs.topology.flip_transforms import analyze_flip_structure, generate_c4_expressions
 
 
 class TestCircleTopology:
@@ -67,6 +72,27 @@ class TestCircleTopology:
         assert len(seq) == 6
         assert seq[0] == CircleTopology.non_intersecting_circles(0)
 
+    def test_one_crossing_pair(self):
+        """Exactly one pair of circles crosses (Mathar's X_n)."""
+        expected = [0, 0, 1, 4, 15, 50, 162, 506, 1558]
+        assert [CircleTopology.one_pair_intersects(n) for n in range(9)] == expected
+
+    def test_pairs_may_intersect(self):
+        """Any number of separate pairs may cross (Mathar's 2X_n)."""
+        expected = [1, 1, 3, 8, 27, 90, 330, 1225, 4729]
+        assert CircleTopology.generate_sequence(8, 'pairs') == expected
+
+    def test_triples_may_intersect(self):
+        """Clusters of two or three may cross, by Mathar's recurrence for 3X_n."""
+        expected = [1, 1, 3, 14, 61, 296, 1561, 8479]
+        assert CircleTopology.generate_sequence(7, 'triples') == expected
+
+    def test_hypersphere_repeats_the_sphere(self):
+        """A fourth dimension leaves nothing more to forget."""
+        for n in range(13):
+            assert CircleTopology.hypersphere_4d_clusters(n) == \
+                   CircleTopology.sphere_surface_clusters(n)
+
 
 class TestCircleExpression:
     """Tests for the CircleExpression class."""
@@ -95,8 +121,63 @@ class TestCircleExpression:
         """Test flip transformation generates alternatives."""
         expr = CircleExpression('()()')
         flips = expr.flip_transform()
-        assert '()()' in flips
-        assert len(flips) >= 1
+        assert flips == {'()()', '(())'}
+
+    def test_flip_keeps_every_circle(self):
+        """Turning a circle inside out neither adds nor removes one."""
+        for expr in ['(())', '(()())()', '((())())(())', '()()()()()']:
+            for flipped in CircleExpression(expr).flip_transform():
+                assert CircleExpression(flipped).count_circles() == expr.count('(')
+
+    def test_flip_known(self):
+        """(A)B becomes A(B), for each circle in turn."""
+        assert CircleExpression('((()))()').flip_transform() == {'((()))()', '(())(())', '(((())))'}
+
+
+class TestFlipClusters:
+    """The clusters that flips make are the free trees on a sphere."""
+
+    def test_four_circles(self):
+        """The three clusters in Figure 1 of Mathar's paper."""
+        clusters = find_flip_clusters(generate_c4_expressions())
+        assert sorted(map(len, clusters)) == [2, 3, 4]
+
+    def test_as_many_as_on_a_sphere(self):
+        for n in range(1, 9):
+            found = analyze_flip_structure(n)
+            assert found['total_topologies'] == CircleTopology.non_intersecting_circles(n)
+            assert found['num_clusters'] == CircleTopology.sphere_surface_clusters(n)
+            assert sum(found['cluster_sizes']) == found['total_topologies']
+
+    def test_order_does_not_matter(self):
+        """An expression may be written with its factors in any order."""
+        clusters = find_flip_clusters(['()(())', '(())()', '((()))', '()()()', '(()())'])
+        assert clusters == [{'()(())', '(())()', '((()))'}, {'()()()', '(()())'}]
+
+    def test_large_numbers_are_counted_without_listing(self):
+        found = analyze_flip_structure(30)
+        assert found['num_clusters'] == CircleTopology.sphere_surface_clusters(30)
+        assert 'clusters' not in found
+
+
+class TestModules:
+    """Each module can be imported as part of the package."""
+
+    @pytest.mark.parametrize('name', ['circle_topology', 'dimensional_analysis', 'flip_transforms'])
+    def test_import(self, name):
+        assert importlib.import_module(f'cans_gqs.topology.{name}')
+
+    def test_table_in_the_theory_document(self):
+        """Each row is line, plane, sphere and hypersphere for n circles."""
+        text = (Path(__file__).parent.parent / 'TOPOLOGY_EMBEDDING_THEORY.md').read_text(encoding='utf-8')
+        rows = re.findall(r'^\| (\d+) \| (\d+) \| (\d+) \| (\d+) \| (\d+) \|$', text, re.M)
+        assert [int(r[0]) for r in rows] == list(range(10))
+        for row in rows:
+            n, *written = map(int, row)
+            assert written == [CircleTopology.catalan_number(n),
+                               CircleTopology.non_intersecting_circles(n),
+                               CircleTopology.sphere_surface_clusters(n),
+                               CircleTopology.hypersphere_4d_clusters(n)], n
 
 
 class TestEulerCharacteristic:
@@ -142,6 +223,7 @@ class TestPlanarSphericalBridge:
         assert ratios['1D_to_2D'] >= 1
         assert ratios['2D_to_3D'] >= 1
         assert ratios['1D_to_4D'] >= ratios['1D_to_2D']
+        assert ratios['3D_to_4D'] == 1
 
     def test_hexagon_pentagon_defect(self):
         """Test hexagon to pentagon analysis."""

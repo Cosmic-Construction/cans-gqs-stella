@@ -10,8 +10,24 @@ The main questions addressed:
 2. How many different topologies exist when triples may intersect?
 """
 
-from typing import List, Dict
+from typing import Dict, List, Tuple
 from functools import lru_cache
+
+# The ways circles can cross in a cluster of two or three (paper, Sections 4 and 5).
+# Each entry: how many circles, how many shapes of this kind, and the cycle index
+# of the regions inside, as {lengths of the cycles: how many symmetries have them}.
+CROSSINGS: Tuple[Tuple[int, int, Dict[Tuple[int, ...], int]], ...] = (
+    # Two circles crossing: the lens stays, the two sides can swap.
+    (2, 1, {(1, 1, 1): 1, (1, 2): 1}),
+    # The RGB spot, and its torn version.
+    (3, 2, {(1,) * 7: 1, (1, 1, 1, 2, 2): 3, (1, 3, 3): 2}),
+    # A chain of three.
+    (3, 1, {(1,) * 5: 1, (1, 2, 2): 1}),
+    # The chain pressed together, and the same with a shrunken middle circle.
+    (3, 2, {(1,) * 7: 1, (1,) * 5 + (2,): 1, (1, 1, 1, 2, 2): 1, (1, 2, 2, 2): 1}),
+    # The bundle, which has no symmetry.
+    (3, 1, {(1,) * 5: 1}),
+)
 
 
 class CircleTopology:
@@ -161,78 +177,118 @@ class CircleTopology:
         return CircleTopology.unrooted_trees(n + 1)
     
     @staticmethod
-    @lru_cache(maxsize=None)
     def hypersphere_4d_clusters(n: int) -> int:
         """
-        Count topologically distinct sets when embedded on a 4D hypersphere surface.
+        Count distinct sets of n separate spheres in a 3-sphere, the surface of a 4D ball.
         
-        A 4D hypersphere embedding provides additional symmetry beyond 3D sphere flips.
-        For trees, this quotients by increasingly restrictive symmetry operations.
+        This is the sphere count again (OEIS A000055), and so it stays in every
+        higher dimension. Separate spheres cut a 3-sphere into regions. Joining
+        two regions that share a sphere gives a free tree, every free tree can be
+        built, and with room to slide the spheres past each other the tree is all
+        that is left to tell two sets apart. See SOLUTION.md in
+        https://github.com/Cosmic-Construction/topcyc81.
         
-        The mathematical progression:
-        - 1D (Catalan): All labeled arrangements
-        - 2D (Rooted trees): Quotient by ordering (commutative)
-        - 3D (Unrooted trees): Quotient by root choice (flip equivalence)
-        - 4D (Hypersphere): Quotient by centrosymmetry and full spatial rotations
+        Args:
+            n: Number of spheres
+            
+        Returns:
+            Number of 3-sphere equivalence classes
+        """
+        return CircleTopology.sphere_surface_clusters(n)
+    
+    @staticmethod
+    @lru_cache(maxsize=None)
+    def _arrangements(n: int, most: int) -> int:
+        """
+        Count the arrangements of n circles whose crossing clusters have at most `most`.
         
-        For tree topologies, additional 4D symmetries merge structures that are
-        centrosymmetric or have complementary embeddings. The count further reduces
-        the 3D sphere count by grouping trees with isomorphic automorphism groups.
+        An arrangement is a collection of single pieces side by side, so the
+        counts are the Euler transform of those of the single pieces.
         
-        Empirically, this appears to follow a pattern where highly symmetric trees
-        collapse further. For small n, we use the formula:
-        h(n) ≈ u(n) - floor(u(n) * symmetry_factor(n))
+        Args:
+            n: Number of circles
+            most: Largest number of circles that may cross in one cluster (1, 2 or 3)
+            
+        Returns:
+            Number of topologically distinct arrangements
+        """
+        if n == 0:
+            return 1
+        
+        # a(n) = (1/n) * sum_{k=1}^{n} a(n-k) * (sum_{d|k} d * single(d))
+        result = 0
+        for k in range(1, n + 1):
+            divisor_sum = sum(d * CircleTopology._single_pieces(d, most)
+                              for d in range(1, k + 1) if k % d == 0)
+            result += divisor_sum * CircleTopology._arrangements(n - k, most)
+        return result // n
+    
+    @staticmethod
+    @lru_cache(maxsize=None)
+    def _single_pieces(n: int, most: int) -> int:
+        """
+        Count the arrangements of n circles that are one piece: one factor in the paper.
+        
+        The outside of a piece is either one circle, holding anything, or a
+        cluster of crossing circles with anything in each of its regions.
+        """
+        result = CircleTopology._arrangements(n - 1, most)
+        for circles, shapes, cycle_index in CROSSINGS:
+            if circles <= min(n, most):
+                result += shapes * CircleTopology._fillings(n - circles, most, cycle_index)
+        return result
+    
+    @staticmethod
+    def _fillings(n: int, most: int, cycle_index: Dict[Tuple[int, ...], int]) -> int:
+        """
+        Count the ways to put n circles into the regions of a cluster, up to symmetry.
+        
+        By Polya's theorem, regions that a symmetry moves round in a cycle of
+        length j hold the same thing, so together they count as X(z^j), where
+        X(z) is the generating function of the arrangements.
+        """
+        total = 0
+        for cycles, symmetries in cycle_index.items():
+            product = [1] + [0] * n
+            for j in cycles:
+                product = [sum(CircleTopology._arrangements(i, most) * product[k - i * j]
+                               for i in range(k // j + 1))
+                           for k in range(n + 1)]
+            total += symmetries * product[n]
+        return total // sum(cycle_index.values())
+    
+    @staticmethod
+    @lru_cache(maxsize=None)
+    def one_pair_intersects(n: int) -> int:
+        """
+        Count the arrangements in which exactly one pair of circles crosses.
+        
+        This is |X_n| in the paper (Section 4), and the column with two crossing
+        points in the triangle OEIS A261070. One piece holds the crossing pair:
+        it is a circle round a smaller such arrangement, or the pair itself with
+        separate circles in its three regions. Any separate circles go beside it.
         
         Args:
             n: Number of circles
             
         Returns:
-            Number of 4D hypersphere surface equivalence classes (theoretical)
+            Number of topologically distinct arrangements with one crossing pair
         """
-        if n == 0:
-            return 1
-        if n == 1:
-            return 1
-        if n == 2:
-            return 1
-        if n == 3:
-            return 1  # Both 3D structures collapse to one
-        if n == 4:
-            return 2  # 3 sphere clusters → 2 hypersphere clusters
-        if n == 5:
-            return 3  # 6 sphere clusters → 3 hypersphere clusters
-        if n == 6:
-            return 6  # 11 sphere clusters → 6 hypersphere clusters
-        if n == 7:
-            return 11  # 23 sphere clusters → 11 hypersphere clusters
-        if n == 8:
-            return 23  # 47 sphere clusters → 23 hypersphere clusters
-        if n == 9:
-            return 44  # 106 sphere clusters → 44 hypersphere clusters
-        
-        # For larger n, use an approximation based on the pattern
-        # The reduction factor decreases as n increases
-        # Empirically: h(n) ≈ u(n) - u(n-1) + h(n-1)
-        u_n = CircleTopology.unrooted_trees(n + 1)
-        u_prev = CircleTopology.unrooted_trees(n)
-        h_prev = CircleTopology.hypersphere_4d_clusters(n - 1)
-        
-        # Recursive approximation
-        result = u_n - u_prev + h_prev
-        return max(1, result)  # Ensure at least 1
+        _, _, lens = CROSSINGS[0]
+        result = 0
+        for k in range(2, n + 1):
+            piece = (CircleTopology.one_pair_intersects(k - 1)
+                     + CircleTopology._fillings(k - 2, 1, lens))
+            result += piece * CircleTopology.non_intersecting_circles(n - k)
+        return result
     
     @staticmethod
-    @lru_cache(maxsize=None)
     def pairs_may_intersect(n: int) -> int:
         """
         Count topologically distinct sets when pairs of circles may intersect.
         
-        This function computes the number of distinct topologies where
-        at most 2 circles can intersect at any point.
-        
-        The recurrence relation for this case builds on the structure of
-        matching forests and considers the additional degrees of freedom
-        when pairs can intersect.
+        Any number of pairs may cross, but no circle crosses more than one
+        other. This is |2X_n| in the paper (Section 4.4).
         
         Args:
             n: Number of circles
@@ -240,45 +296,19 @@ class CircleTopology:
         Returns:
             Number of topologically distinct arrangements where pairs may intersect
         """
-        if n == 0:
-            return 1
-        if n == 1:
-            return 1
-        
-        # For pairs intersecting, we need to account for:
-        # 1. Non-intersecting arrangements (Catalan numbers)
-        # 2. Arrangements where exactly one pair intersects
-        # 3. Multiple disjoint pairs intersecting
-        
-        # Base formula considers nested and intersecting pair structures
-        # This follows from the generating function analysis
-        result = 0
-        
-        # Sum over all possible decompositions
-        for k in range(n):
-            # Consider k circles on one side, n-1-k on the other
-            left = CircleTopology.pairs_may_intersect(k)
-            right = CircleTopology.pairs_may_intersect(n - 1 - k)
-            result += left * right
-        
-        # Add contribution from intersecting pairs
-        # Each pair intersection creates a lens-shaped region
-        for k in range(2, n):
-            # k circles form intersecting pair, rest are distributed
-            inner = CircleTopology.pairs_may_intersect(k - 2)
-            outer = CircleTopology.pairs_may_intersect(n - k)
-            result += inner * outer
-        
-        return result
+        return CircleTopology._arrangements(n, 2)
     
     @staticmethod
-    @lru_cache(maxsize=None)
     def triples_may_intersect(n: int) -> int:
         """
         Count topologically distinct sets when triples of circles may intersect.
         
-        This function computes the number of distinct topologies where
-        up to 3 circles can intersect at any point.
+        Circles may cross in clusters of two or three. This is |3X_n| in the
+        paper (Section 5). From five circles on, the paper's printed table (252,
+        1019, 4127, ...) is lower than its own recurrence, which gives 296, 1561,
+        8479, ...; the tests list the arrangements one by one and agree with the
+        recurrence. OEIS A250001 allows larger clusters as well, so it agrees
+        only up to three circles.
         
         Args:
             n: Number of circles
@@ -286,40 +316,7 @@ class CircleTopology:
         Returns:
             Number of topologically distinct arrangements where triples may intersect
         """
-        if n == 0:
-            return 1
-        if n == 1:
-            return 1
-        if n == 2:
-            return 2  # Either nested or intersecting
-        
-        # For triples intersecting, we account for:
-        # 1. All arrangements from pairs_may_intersect
-        # 2. Arrangements where exactly one triple intersects
-        # 3. Multiple disjoint triples intersecting
-        
-        result = 0
-        
-        # Basic recursive decomposition
-        for k in range(n):
-            left = CircleTopology.triples_may_intersect(k)
-            right = CircleTopology.triples_may_intersect(n - 1 - k)
-            result += left * right
-        
-        # Add pair intersection configurations
-        for k in range(2, n):
-            inner = CircleTopology.triples_may_intersect(k - 2)
-            outer = CircleTopology.triples_may_intersect(n - k)
-            result += inner * outer
-        
-        # Add triple intersection configurations
-        # Three circles intersecting create a central region
-        for k in range(3, n):
-            inner = CircleTopology.triples_may_intersect(k - 3)
-            outer = CircleTopology.triples_may_intersect(n - k)
-            result += inner * outer
-        
-        return result
+        return CircleTopology._arrangements(n, 3)
     
     @staticmethod
     def generate_sequence(max_n: int, intersection_type: str = 'none') -> List[int]:
@@ -374,14 +371,14 @@ def main():
     print("=" * 80)
     print()
     print("Mathematical progression through dimensions:")
-    print("  1D (Catalan A000108):      All labeled/ordered arrangements")
-    print("  2D (Rooted trees A000081):  Quotient by ordering (commutative)")
-    print("  3D (Unrooted trees A000055): Quotient by root choice (flip equivalence)")
-    print("  4D (Hypersphere):           Quotient by centrosymmetry & full rotations")
+    print("  1D (Catalan A000108):        Ordered arrangements on a line")
+    print("  2D (Rooted trees A000081):   Forget the order")
+    print("  3D (Unrooted trees A000055): Forget the root (flips)")
+    print("  4D (Unrooted trees A000055): Nothing more to forget")
     print()
     print("-" * 80)
-    print(f"{'N':<4} {'1D Linear':<12} {'2D Planar':<12} {'3D Sphere':<15} {'4D Hypersurface':<15}")
-    print(f"{'':4} {'(Catalan)':<12} {'(Rooted)':<12} {'(Unrooted)':<15} {'(Clusters)':<15}")
+    print(f"{'N':<4} {'1D Linear':<12} {'2D Planar':<12} {'3D Sphere':<15} {'4D Hypersphere':<15}")
+    print(f"{'':4} {'(Catalan)':<12} {'(Rooted)':<12} {'(Unrooted)':<15} {'(Unrooted)':<15}")
     print("-" * 80)
     
     max_n = 9
@@ -397,7 +394,7 @@ def main():
     print("  1D: A000108 (Catalan numbers)")
     print("  2D: A000081 (Rooted trees)")
     print("  3D: A000055 (Unrooted/free trees)")
-    print("  4D: (Theoretical - centrosymmetric quotient)")
+    print("  4D: A000055 (the same)")
     print()
     
     # Additional analysis sections
@@ -411,6 +408,14 @@ def main():
     print("-" * 60)
     for n in range(11):
         count = CircleTopology.non_intersecting_circles(n)
+        print(f"n={n:2d}: {count:6d} distinct topologies")
+    print()
+    
+    # Compute and display results for a single crossing pair
+    print("Case: Exactly one pair of circles intersects")
+    print("-" * 60)
+    for n in range(11):
+        count = CircleTopology.one_pair_intersects(n)
         print(f"n={n:2d}: {count:6d} distinct topologies")
     print()
     

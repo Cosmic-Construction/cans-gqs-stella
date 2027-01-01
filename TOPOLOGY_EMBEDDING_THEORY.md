@@ -33,20 +33,24 @@ The transition from plane to sphere can be quantified through sequence enumerati
 |-----------|--------------|-------------------|-----------------|------------------|
 | 0 | 1 | 1 | 1 | 1 |
 | 1 | 1 | 1 | 1 | 1 |
-| 2 | 2 | 1 | 1 | 1 |
-| 3 | 5 | 2 | 1 | 1 |
-| 4 | 14 | 4 | 2 | 2 |
-| 5 | 42 | 9 | 3 | 3 |
-| 6 | 132 | 20 | 6 | 6 |
-| 7 | 429 | 48 | 11 | 11 |
-| 8 | 1430 | 115 | 23 | 23 |
-| 9 | 4862 | 286 | 47 | 44 |
+| 2 | 2 | 2 | 1 | 1 |
+| 3 | 5 | 4 | 2 | 2 |
+| 4 | 14 | 9 | 3 | 3 |
+| 5 | 42 | 20 | 6 | 6 |
+| 6 | 132 | 48 | 11 | 11 |
+| 7 | 429 | 115 | 23 | 23 |
+| 8 | 1430 | 286 | 47 | 47 |
+| 9 | 4862 | 719 | 106 | 106 |
 
 **OEIS References:**
 - 1D: [A000108](https://oeis.org/A000108) - Catalan numbers (ordered arrangements)
 - 2D: [A000081](https://oeis.org/A000081) - Rooted trees (forget ordering)
 - 3D: [A000055](https://oeis.org/A000055) - Free trees (forget root via flips)
-- 4D: Theoretical extension (quotient by centrosymmetry)
+- 4D: A000055 again. Separate spheres in a hypersphere give free trees too, so there is nothing more to forget
+
+n circles make a tree with n + 1 nodes, since the outside is a node as well.
+
+Two things are forgotten, and neither is "one more dimension". Leaving the line frees the order, because circles can slide past each other. Closing the plane into a sphere frees the root. [topcyc81](https://github.com/Cosmic-Construction/topcyc81/blob/main/SOLUTION.md) explains this in full.
 
 ---
 
@@ -103,7 +107,7 @@ The 12 pentagons are **irreducible topological defects** required for closure.
 | **Euclidean (PCA, t-SNE)** | Hexagonal plane | Infinite extent, flat, preserves all distinctions |
 | **Spherical (unit sphere)** | Sphere surface | Finite, uniform curvature, flip equivalence |
 | **Polytope (dodecahedron)** | Pentagon-closed surface | Finite, concentrated curvature at vertices |
-| **4D Polytope (120-cell)** | Hypersphere | Higher symmetry, further quotient of equivalences |
+| **4D Polytope (120-cell)** | Hypersphere | Higher symmetry, but as many circle topologies as on a sphere |
 
 ### 3.2 What Polytope Embeddings "Lose" (And Why That's Good)
 
@@ -145,7 +149,7 @@ Embedding in the 120-cell provides:
 - Rich symmetry structure (14,400-element automorphism group)
 - Natural hierarchical clustering (cells → faces → edges → vertices)
 
-This corresponds to the 4D "hypersphere" column in the dimensional progression table, where additional symmetries further reduce the count of distinct topologies.
+This is the 4D "hypersphere" column in the dimensional progression table. The polytope has more symmetries than a dodecahedron, but the count of distinct circle topologies stays as it is on a sphere.
 
 ---
 
@@ -267,9 +271,9 @@ This is a consequence of the Euler characteristic of the sphere (χ = 2) combine
 The dimensional reduction ratios reveal a hierarchy of "understanding":
 - Catalan → Rooted: Forget ordering (commutativity)
 - Rooted → Free: Forget root (flip equivalence)
-- Free → Hypersphere: Forget orientation (centrosymmetry)
+- Free → Hypersphere: Nothing more to forget
 
-Each level represents a more abstract, symmetry-aware understanding of the underlying structure. Neural embeddings that respect these quotients may capture more invariant, generalizable features.
+Each of the first two steps gives a more abstract, symmetry-aware understanding of the underlying structure. Neural embeddings that respect these quotients may capture more invariant, generalizable features.
 
 ---
 
